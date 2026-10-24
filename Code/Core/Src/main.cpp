@@ -146,42 +146,68 @@ int main(void)
   HAL_UART_Receive_DMA(&huart4, gpsRxBuffer, GPS_BUFFER_SIZE);
 
   tud_init(BOARD_TUD_RHPORT);
-
   DWT_Init();
 
-  usbTxBufferLen = snprintf((char*)usbTxBuffer, USB_BUF_LEN, "Welcome to the Pioneer Rocketry Flight Computer!\r\n");
-  cdcSendMessage(usbTxBuffer, usbTxBufferLen);
-  
-  //Navigation
-  if (nav.init() < 0)
+  // Give TinyUSB time to enumerate before blocking sensor initialization.
+  uint32_t usbStartupStart = HAL_GetTick();
+  while (HAL_GetTick() - usbStartupStart < 500U)
   {
-    usbTxBufferLen = snprintf((char*)usbTxBuffer, USB_BUF_LEN, "Error while Initializing Navigation!\r\n");
-    cdcSendMessage(usbTxBuffer, usbTxBufferLen);
-	  while (1)
-    { 
-      // Send Error Message over USB CDC
-      cdcSendMessage(usbTxBuffer, usbTxBufferLen);
-      HAL_Delay(1000);
+    tud_task();
+  }
+
+  char welcomeMessage[] = "Welcome to the Pioneer Rocketry Flight Computer!\r\n";
+  cdcSendMessage(welcomeMessage, sizeof(welcomeMessage) - 1U);
+
+  int navigationInitStatus = nav.init();
+  if (navigationInitStatus < 0)
+  {
+    const char* failedDevice = navigationInitStatus == -1 ? "IMU" :
+                               navigationInitStatus == -2 ? "barometer" :
+                                                            "GPS";
+    usbTxBufferLen = snprintf((char*)usbTxBuffer, USB_BUF_LEN,
+                              "Navigation initialization failed: %s\r\n",
+                              failedDevice);
+    uint32_t lastErrorPrint = 0U;
+    while (1)
+    {
+      tud_task();
+      uint32_t errorNow = HAL_GetTick();
+      if (errorNow - lastErrorPrint >= 1000U)
+      {
+        lastErrorPrint = errorNow;
+        cdcSendMessage(usbTxBuffer, usbTxBufferLen);
+      }
     }
   }
 
-  HAL_Delay(5000);
+  uint32_t flashStartupStart = HAL_GetTick();
+  while (HAL_GetTick() - flashStartupStart < 5000U)
+  {
+    tud_task();
+  }
 
-  usbTxBufferLen = snprintf((char*)usbTxBuffer, USB_BUF_LEN, "Initilizing Flash\r\n");
+  usbTxBufferLen = snprintf((char*)usbTxBuffer, USB_BUF_LEN, "Initializing Flash\r\n");
   cdcSendMessage(usbTxBuffer, usbTxBufferLen);
 
-  if (logging.init() != 0){
-    usbTxBufferLen = snprintf((char*)usbTxBuffer, USB_BUF_LEN, "Failed while Initilizing Flash\r\n");
-    
-    while(true){
-      cdcSendMessage(usbTxBuffer, usbTxBufferLen);
-      HAL_Delay(1000);
+  if (logging.init() != 0)
+  {
+    usbTxBufferLen = snprintf((char*)usbTxBuffer, USB_BUF_LEN, "Failed while initializing Flash\r\n");
+    uint32_t lastErrorPrint = 0U;
+    while (1)
+    {
+      tud_task();
+      uint32_t errorNow = HAL_GetTick();
+      if (errorNow - lastErrorPrint >= 1000U)
+      {
+        lastErrorPrint = errorNow;
+        cdcSendMessage(usbTxBuffer, usbTxBufferLen);
+      }
     }
   }
 
-
-  usbTxBufferLen = snprintf((char*)usbTxBuffer, USB_BUF_LEN, "Initialization Complete \r\n");
-  cdcSendMessage(usbTxBuffer, usbTxBufferLen);
+  char initializationCompleteMessage[] = "Initialization Complete\r\n";
+  cdcSendMessage(initializationCompleteMessage,
+                 sizeof(initializationCompleteMessage) - 1U);
 
   /* USER CODE END 2 */
 

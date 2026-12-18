@@ -118,15 +118,18 @@ void NavigationEstimator::integrate_quaternion(const NavigationSample& sample,
         q[0] = 1.0f; q[1] = 0.0f; q[2] = 0.0f; q[3] = 0.0f;
     }
 
-    const float siny = 2.0f * (q[0]*q[2] - q[3]*q[1]);
-    const float cosy = 1.0f - 2.0f * (q[1]*q[1] + q[2]*q[2]);
-    output.euler_deg[0] = std::atan2(siny, cosy) * kDegreesPerRadian;
-    const float sinp = 2.0f * (q[0]*q[1] + q[2]*q[3]);
-    output.euler_deg[1] = (std::fabs(sinp) >= 1.0f
-        ? std::copysign(kPi/2.0f, sinp) : std::asin(sinp)) * kDegreesPerRadian;
-    const float sinr = 2.0f * (q[0]*q[3] + q[1]*q[2]);
-    const float cosr = 1.0f - 2.0f * (q[2]*q[2] + q[3]*q[3]);
-    output.euler_deg[2] = std::atan2(sinr, cosr) * kDegreesPerRadian;
+    const float sinr = 2.0f * (q[0]*q[1] + q[2]*q[3]);
+    const float cosr = 1.0f - 2.0f * (q[1]*q[1] + q[2]*q[2]);
+    const float roll = std::atan2(sinr, cosr);
+    const float sinp = 2.0f * (q[0]*q[2] - q[3]*q[1]);
+    const float pitch = std::fabs(sinp) >= 1.0f
+        ? std::copysign(kPi/2.0f, sinp) : std::asin(sinp);
+    const float siny = 2.0f * (q[0]*q[3] + q[1]*q[2]);
+    const float cosy = 1.0f - 2.0f * (q[2]*q[2] + q[3]*q[3]);
+    const float yaw = std::atan2(siny, cosy);
+    output.euler_deg[0] = roll * kDegreesPerRadian;
+    output.euler_deg[1] = pitch * kDegreesPerRadian;
+    output.euler_deg[2] = yaw * kDegreesPerRadian;
 }
 
 float NavigationEstimator::low_g_variance_scale(const NavigationSample& sample)

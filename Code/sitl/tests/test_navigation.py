@@ -35,6 +35,12 @@ class NavigationTests(unittest.TestCase):
                 self.assertTrue(metrics["covariance_psd"])
         self.assertAlmostEqual(pairs[-1][1]["dt_applied_s"], .002, places=6)
 
+    def test_euler_outputs_use_roll_pitch_yaw_order(self):
+        result = run_rows(generate("rotation_x", 1.0, 2000))[-1][1]
+        self.assertAlmostEqual(result["euler_deg"][0], 60.0, delta=.02)
+        self.assertAlmostEqual(result["euler_deg"][1], 0.0, delta=.02)
+        self.assertAlmostEqual(result["euler_deg"][2], 0.0, delta=.02)
+
     def test_full_flight_phases_and_ground_truth(self):
         pairs = run_rows(generate("full_flight", 30.0, 5000))
         self.assertTrue({"pad", "boost", "coast", "drogue", "main_deceleration"}

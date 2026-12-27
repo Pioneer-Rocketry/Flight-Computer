@@ -21,27 +21,27 @@ Logging::Logging(DataContainer* data, SPI_HandleTypeDef* spiBus)
 
 int Logging::init()
 {
-	flash.init();
+	if (flash.init() != 0) return -1;
 	//Read first byte of each page to see if it has data, set current page to next
-	uint32_t i = 0;
-	uint8_t readByte = 0xFF;
-	do {
-		readByte = flash.readByte(i);
-		i += W25Q128JV_PAGE_SIZE;
+	// uint32_t i = 0;
+	// uint8_t readByte = 0xFF;
+	// do {
+	// 	readByte = flash.readByte(i);
+	// 	i += W25Q128JV_PAGE_SIZE;
 
-		if (i > 65535){
-			// return -1; // Flash is full
-		}
+	// 	if (i > 65535){
+	// 		return -1; // Flash is full
+	// 	}
 
 
-	} while (readByte != 0xFF && i < W25Q128JV_PAGE_SIZE*W25Q128JV_PAGE_COUNT); // Empty flash is filled with 0xFF
+	// } while (readByte != 0xFF && i < W25Q128JV_PAGE_SIZE*W25Q128JV_PAGE_COUNT); // Empty flash is filled with 0xFF
 
 	// currentPage = i; //Choose first unfilled page
 	// //First byte of each packet is the packet ID, which start at 1 and go up, so if
 	// currentSector = currentPage >> 4; //16 pages per sector
 
 	currentPage = 0;
-	currentSector = -1;
+	currentSector = 0;
 
 	return 0;
 }
@@ -82,6 +82,11 @@ void Logging::dumpFlash(){
 			msgLen += snprintf(msg + msgLen, sizeof(msg) - msgLen, ",%s", #name); \
 		}
 
+	#define LOGGING_HEADER_uint32_t(name) \
+		if (msgLen < (int)sizeof(msg)) { \
+			msgLen += snprintf(msg + msgLen, sizeof(msg) - msgLen, ",%s", #name); \
+		}
+
 	#define LOGGING_HEADER_int(name) \
 		if (msgLen < (int)sizeof(msg)) { \
 			msgLen += snprintf(msg + msgLen, sizeof(msg) - msgLen, ",%s", #name); \
@@ -91,6 +96,7 @@ void Logging::dumpFlash(){
 	LOGGING_PACKET_FIELDS(LOGGING_HEADER)
 	#undef LOGGING_HEADER
 	#undef LOGGING_HEADER_float
+	#undef LOGGING_HEADER_uint32_t
 	#undef LOGGING_HEADER_int
 
 	msgLen += snprintf(msg + msgLen, sizeof(msg) - msgLen, "\r\n");
@@ -111,6 +117,11 @@ void Logging::dumpFlash(){
 				msgLen += snprintf(msg + msgLen, sizeof(msg) - msgLen, ",%.6f", flashPacket.fields.name); \
 			}
 
+		#define LOGGING_DATA_uint32_t(name) \
+			if (msgLen < (int)sizeof(msg)) { \
+				msgLen += snprintf(msg + msgLen, sizeof(msg) - msgLen, ",%lu", (unsigned long)flashPacket.fields.name); \
+			}
+
 		#define LOGGING_DATA_int(name) \
 			if (msgLen < (int)sizeof(msg)) { \
 				msgLen += snprintf(msg + msgLen, sizeof(msg) - msgLen, ",%d", flashPacket.fields.name); \
@@ -120,6 +131,7 @@ void Logging::dumpFlash(){
 		LOGGING_PACKET_FIELDS(LOGGING_DATA)
 		#undef LOGGING_DATA
 		#undef LOGGING_DATA_float
+		#undef LOGGING_DATA_uint32_t
 		#undef LOGGING_DATA_int
 
 		if (msgLen < 0) {
@@ -134,10 +146,9 @@ void Logging::dumpFlash(){
 	}
 }
 
-void Logging::erase(){
-	for (uint32_t sector = 0; sector < W25Q128JV_NUMBER_OF_SECTORS; sector++){
-		flash.eraseSector(sector);
-	}
-
+HAL_StatusTypeDef Logging::erase(){
+	HAL_StatusTypeDef status = flash.eraseChip();
 	currentPage = 0;
+
+	return status;
 }

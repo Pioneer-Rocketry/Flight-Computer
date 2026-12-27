@@ -170,28 +170,38 @@ public:
 	/**
 	 * @brief Program up to a page (256 bytes) of data on the W25Q128JV device. 
 	 * @note Page must be erased with eraseSector befre a write can be completed.
-	 * Writes wrap around to the start of the page if they extend past the end of
-	 * a page, so to program a full page the address needs to be page aligned.
+	 * Programming starts at the first byte of the given page.
 	 *
-	 * @param address Byte address of the start of the data
-	 * @param buffer Pointer to buffer of data to be programmed
-	 * @param length Total length of data to programmed, between 1 and 256
-	 * @return void
+	 * @param page Zero-based page number
+	 * @param pageData Data to be programmed
+	 * @param size Number of bytes, between 1 and 256
+	 * @return HAL_StatusTypeDef HAL_OK if successful, or an appropriate HAL error code.
 	 */
-	void writePage(uint32_t page, uint8_t* array, uint8_t size);
+	HAL_StatusTypeDef writePage(uint32_t page, uint8_t* pageData, uint16_t size);
 
 	/**
 	 * @brief Erases a sector (4096 bytes) of flash to allow it to be written to
 	 *
-	 * @param address Byte address of the sector to be erased
-	 * @return void
+	 * @param sector Zero-based sector number
+	 * @return HAL_StatusTypeDef HAL_OK if successful, or an appropriate HAL error code.
 	 */
-	void eraseSector(uint16_t sector);
+	HAL_StatusTypeDef eraseSector(uint16_t sector);
+
+	/**
+	 * @brief Erases the whole flash chip to allow it to be written to.
+	 *
+	 * @return HAL_StatusTypeDef HAL_OK if successful, or an appropriate HAL error code.
+	 */
+	HAL_StatusTypeDef eraseChip();
 
 	/**
 	 * @brief Waits for the write in progress bit to clear, indicating that a write or erase operation has completed.
 	 */
-	void waitForWrite();
+	HAL_StatusTypeDef waitForWrite(uint32_t timeoutMs = 201000);
+
+private:
+	HAL_StatusTypeDef enableWrite();
+	HAL_StatusTypeDef sendAddress(uint8_t command, uint32_t address);
 	
 };
 

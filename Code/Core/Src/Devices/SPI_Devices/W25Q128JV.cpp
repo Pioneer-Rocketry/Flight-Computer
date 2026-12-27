@@ -24,37 +24,41 @@ int W25Q128JV::init()
 
 	delay_us(60); // Approximate reset time * 2
 
-	/* Flash Configuration */
-	uint8_t config[3];
+	// /* Flash Configuration */
+	// uint8_t config[1];
 
-	// Statys Register1 page 58, table 32
-	config[0]  = 0;
-	config[0] |= 0b0 	<< 7; // Status Register Protect (Read Only)
-	config[0] |= 0b0 	<< 6; // Sector Protect (Read Only)
-	config[0] |= 0b000 	<< 3; // Block Protect Bits
-	config[0] |= 0b0 	<< 2; // Top/Bottom Protect
-	config[0] |= 0b0 	<< 1; // Write Enable Latch (Read Only)
-	config[0] |= 0b0 	<< 0; // Write In Progress (Read Only)
+	// // Status Register1 page 58, table 32
+	// config[0]  = 0;
+	// config[0] |= 0b0 	<< 7; // Status Register Protect (Read Only)
+	// config[0] |= 0b0 	<< 6; // Sector Protect (Read Only)
+	// config[0] |= 0b000 	<< 3; // Block Protect Bits
+	// config[0] |= 0b0 	<< 2; // Top/Bottom Protect
+	// config[0] |= 0b0 	<< 1; // Write Enable Latch (Read Only)
+	// config[0] |= 0b0 	<< 0; // Write In Progress (Read Only)
+	// writeSPI(W25Q128JV_WRITE_STATUS_REG_1, config);
 
-	config[1]  = 0;
-	config[1] |= 0b0 	<< 7; // Suspend Status (Read Only)
-	config[1] |= 0b0 	<< 6; // Component Protect
-	config[1] |= 0b000 	<< 3; // Security Register Lock Bits
-	config[1] |= 0b0 	<< 2; // Reserved
-	config[1] |= 0b0 	<< 1; // Quad Enable (QE) Bit
-	config[1] |= 0b0 	<< 0; // Status Register Lock
+	// // Status Register1 page 58, table 32
+	// config[1]  = 0;
+	// config[1] |= 0b0 	<< 7; // Suspend Status (Read Only)
+	// config[1] |= 0b0 	<< 6; // Component Protect
+	// config[1] |= 0b000 	<< 3; // Security Register Lock Bits
+	// config[1] |= 0b0 	<< 2; // Reserved
+	// config[1] |= 0b0 	<< 1; // Quad Enable (QE) Bit
+	// config[1] |= 0b0 	<< 0; // Status Register Lock
+	// writeSPI(W25Q128JV_WRITE_STATUS_REG_2, config);
 
-	config[2]  = 0;
-	config[2] |= 0b0 	<< 7; // /HOLD - /RESET
-	config[2] |= 0b00 	<< 5; // Output Driver Strength
-	config[2] |= 0b0 	<< 4; // Reserved
-	config[2] |= 0b0 	<< 3; // Reserved
-	config[2] |= 0b0 	<< 2; // Write Protect Selection
-	config[2] |= 0b0 	<< 1; // Reserved
-	config[2] |= 0b0 	<< 0; // Reserved
-	writeSPI(W25Q128JV_READ_STATUS_REG_1, config, 3);
+	// // Status Register1 page 58, table 32
+	// config[2]  = 0;
+	// config[2] |= 0b0 	<< 7; // /HOLD - /RESET
+	// config[2] |= 0b00 	<< 5; // Output Driver Strength
+	// config[2] |= 0b0 	<< 4; // Reserved
+	// config[2] |= 0b0 	<< 3; // Reserved
+	// config[2] |= 0b0 	<< 2; // Write Protect Selection
+	// config[2] |= 0b0 	<< 1; // Reserved
+	// config[2] |= 0b0 	<< 0; // Reserved
+	// writeSPI(W25Q128JV_WRITE_STATUS_REG_3, config);
 
-	HAL_Delay(10); // Wait for write to complete
+	// HAL_Delay(10); // Wait for write to complete
 
 	if (readManufacturer() != 0xef){
 		//error, incorrect device
@@ -71,25 +75,30 @@ int W25Q128JV::init()
 
 uint64_t W25Q128JV::readUUID(){
     uint8_t data[12];
-	uint64_t ID = 0;
+	uint64_t id = 0;
+
     if (readSPI(W25Q128JV_READ_UNIQUE_ID, data, 12) != HAL_OK) {
         return 0;
     }
+
 	for (uint8_t i = 0; i < 8; i++){
-		ID = (ID << 8) | data[4 + i];
+		id = (id << 8) | data[4 + i];
 	}
-    return ID;
+
+    return id;
 }
 
 uint8_t W25Q128JV::readManufacturer(){
     uint8_t data[5];
-    readSPI(W25Q128JV_MANUFACTURER_DEVICE_ID, data, 5);
+    if (readSPI(W25Q128JV_MANUFACTURER_DEVICE_ID, data, sizeof(data)) != HAL_OK) return 0;
+
     return data[3];
 }
 
 uint8_t W25Q128JV::readDeviceID(){
     uint8_t data[5];
-    readSPI(W25Q128JV_MANUFACTURER_DEVICE_ID, data, 5);
+    if (readSPI(W25Q128JV_MANUFACTURER_DEVICE_ID, data, sizeof(data)) != HAL_OK) return 0;
+
     return data[4];
 }
 
@@ -98,73 +107,95 @@ int W25Q128JV::update(){
 }
 
 uint8_t W25Q128JV::readByte(uint32_t address){
-	uint8_t data;
+	uint8_t data = 0;
 	readData(address, &data, 1);
+
 	return data;
 }
 
+// Caller keeps /CS low across the header and any following data.
+HAL_StatusTypeDef W25Q128JV::sendAddress(uint8_t command, uint32_t address){
+	uint8_t header[] = {command, static_cast<uint8_t>(address >> 16),
+	                    static_cast<uint8_t>(address >> 8), static_cast<uint8_t>(address)};
+	return writeSPIRaw(header, sizeof(header));
+}
+
 HAL_StatusTypeDef W25Q128JV::readData(uint32_t address, uint8_t* buffer, uint32_t length){
-	uint8_t pageAddress[3];
-	pageAddress[0] = (address & (0x00FF0000)) >> 16;
-	pageAddress[1] = (address & (0x0000FF00)) >> 8;
-	pageAddress[2] = (address & (0x000000FF));
-
-	selectDevice();
-
-	writeSPIRaw(W25Q128JV_READ_DATA);
-	writeSPIRaw(pageAddress, 3);
-
-	return readSPI(0x00, buffer, length);
-}
-
-void W25Q128JV::eraseSector(uint16_t sector){
-	writeSPI(W25Q128JV_WRITE_ENABLE, nullptr, 0); // Enable Write
-
-	sector <<= 12; // Convert sector number to byte address
-
-	uint8_t sectorAddress[3];
-	sectorAddress[0] = (sector & (0x00FF0000)) >> 16;
-	sectorAddress[1] = (sector & (0x0000FF00)) >> 8;
-	sectorAddress[2] = (sector & (0x000000FF));
-
-	writeSPI(W25Q128JV_SECTOR_ERASE_4KB, sectorAddress, 3);
-
-	waitForWrite();
-}
-
-void W25Q128JV::writePage(uint32_t page, uint8_t* pageData, uint8_t size){
-	if (size > (uint8_t)W25Q128JV_PAGE_SIZE){
-		size = (uint8_t)W25Q128JV_PAGE_SIZE;
+	if (length == 0) return HAL_OK;
+	if (!buffer || address >= W25Q128JV_CAPACITY_BYTE || length > W25Q128JV_CAPACITY_BYTE - address) {
+		return HAL_ERROR;
 	}
 
-	writeSPI(W25Q128JV_WRITE_ENABLE, nullptr, 0); // Enable Write
-
 	selectDevice();
-
-	uint8_t pageAddress[3];
-	pageAddress[0] = (page & (0x0000FF00)) >> 8;
-	pageAddress[1] = (page & (0x000000FF));
-	pageAddress[2] = 0x00;
-
-	writeSPIRaw(W25Q128JV_PAGE_PROGRAM);
-	writeSPIRaw(pageAddress, 3);
-
-	uint8_t packetUsedByte = 0x01;
-	writeSPIRaw(&packetUsedByte, 1); //Set first byte of page to be written
-	writeSPIRaw(pageData, size);
+	HAL_StatusTypeDef status = sendAddress(W25Q128JV_READ_DATA, address);
+	// 03h has no dummy byte. Clock data straight into the destination.
+	while (status == HAL_OK && length != 0) {
+		uint16_t count = length > W25Q128JV_PAGE_SIZE ? W25Q128JV_PAGE_SIZE : length;
+		status = HAL_SPI_Receive(spiHandler, buffer, count, 10);
+		buffer += count;
+		length -= count;
+	}
 
 	deselectDevice();
 
-	waitForWrite();
+	return status; 
 }
 
-void W25Q128JV::waitForWrite(){
-	
-	uint8_t status;
-	//Is this necessary? Or should it be moved to the write page function?
-	//Wait for busy flag to clear
-	do {
-		readSPI(W25Q128JV_READ_STATUS_REG_1, &status, 1);
+HAL_StatusTypeDef W25Q128JV::enableWrite(){
+	HAL_StatusTypeDef status = writeSPI(W25Q128JV_WRITE_ENABLE, nullptr, 0);
+	if (status != HAL_OK) return status;
+
+	uint8_t sr1;
+	status = readSPI(W25Q128JV_READ_STATUS_REG_1, &sr1, 1);
+	if (status != HAL_OK) return status;
+	return (sr1 & W25Q128JV_REG_1_WRITE_ENABLE_LATCH) ? HAL_OK : HAL_ERROR;
+}
+
+HAL_StatusTypeDef W25Q128JV::eraseSector(uint16_t sector){
+	if (sector >= W25Q128JV_NUMBER_OF_SECTORS) return HAL_ERROR;
+	HAL_StatusTypeDef status = enableWrite();
+	if (status != HAL_OK) return status;
+
+	selectDevice();
+	status = sendAddress(W25Q128JV_SECTOR_ERASE_4KB, uint32_t(sector) * W25Q128JV_SECTOR_SIZE);
+	deselectDevice();
+	return status == HAL_OK ? waitForWrite(500) : status;
+}
+
+HAL_StatusTypeDef W25Q128JV::writePage(uint32_t page, uint8_t* pageData, uint16_t size){
+	if (page >= W25Q128JV_PAGE_COUNT || !pageData || size == 0 || size > W25Q128JV_PAGE_SIZE) {
+		return HAL_ERROR;
 	}
-	while ((status & 0x01) != 0);
+
+	HAL_StatusTypeDef status = enableWrite();
+	if (status != HAL_OK) return status;
+
+	selectDevice();
+	
+	status = sendAddress(W25Q128JV_PAGE_PROGRAM, page * W25Q128JV_PAGE_SIZE);
+	if (status == HAL_OK) status = writeSPIRaw(pageData, size);
+
+	deselectDevice();
+
+	return status == HAL_OK ? waitForWrite(10) : status;
+}
+
+HAL_StatusTypeDef W25Q128JV::waitForWrite(uint32_t timeoutMs){
+	const uint32_t start = HAL_GetTick();
+	do {
+		uint8_t sr1;
+		HAL_StatusTypeDef status = readSPI(W25Q128JV_READ_STATUS_REG_1, &sr1, 1);
+		if (status != HAL_OK) return status;
+		if (!(sr1 & W25Q128JV_REG_1_WRITE_IN_PROGRESS)) return HAL_OK;
+		HAL_Delay(1);
+	} while (HAL_GetTick() - start < timeoutMs);
+	return HAL_TIMEOUT;
+}
+
+HAL_StatusTypeDef W25Q128JV::eraseChip(){
+	HAL_StatusTypeDef status = enableWrite();
+	if (status != HAL_OK) return status;
+
+	status = writeSPI(W25Q128JV_CHIP_ERASE_1, nullptr, 0);
+	return status == HAL_OK ? waitForWrite() : status;
 }

@@ -32,6 +32,7 @@ class DataContainer {
 private:
 
 public:
+	uint32_t time_ms;
 	/* IMU Data*/
 	float LSM6DSV320GyroX_dps;
 	float LSM6DSV320GyroY_dps;

@@ -27,6 +27,7 @@
 #define TRANSMISSION_INTERVAL 10000 // ms
 
 #define LOGGING_PACKET_FIELDS(X) \
+	X(uint32_t, time_ms) \
 	X(float, LSM6DSV320GyroX_dps) \
 	X(float, LSM6DSV320GyroY_dps) \
 	X(float, LSM6DSV320GyroZ_dps) \
@@ -48,7 +49,9 @@
 class Logging: public Subsystem
 {
 public:
-	bool enableWriting = true;
+	W25Q128JV flash;
+	
+	bool enableWriting = false;
     Logging(DataContainer* data, SPI_HandleTypeDef* _spi);
 
     int init() override;
@@ -56,9 +59,8 @@ public:
 
 	void dumpFlash();
 
-	void erase();
+	HAL_StatusTypeDef erase();
 private:
-    W25Q128JV flash;
 	uint32_t currentPage = 0;
 	uint32_t currentSector = 0;
 

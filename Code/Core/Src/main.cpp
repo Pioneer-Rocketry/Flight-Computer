@@ -68,6 +68,10 @@ PCD_HandleTypeDef hpcd_USB_OTG_FS;
 
 /* USER CODE BEGIN PV */
 
+uint8_t flashBuf1[256];
+uint8_t flashBuf2[256];
+uint8_t flashBuf3[256];
+
 #define USB_BUF_LEN CFG_TUD_CDC_TX_BUFSIZE
 
 char usbTxBuffer[USB_BUF_LEN];
@@ -180,11 +184,7 @@ int main(void)
     }
   }
 
-  uint32_t flashStartupStart = HAL_GetTick();
-  while (HAL_GetTick() - flashStartupStart < 5000U)
-  {
-    tud_task();
-  }
+  HAL_Delay(5); // The flash need 5ms from power on.
 
   usbTxBufferLen = snprintf((char*)usbTxBuffer, USB_BUF_LEN, "Initializing Flash\r\n");
   cdcSendMessage(usbTxBuffer, usbTxBufferLen);
@@ -226,7 +226,9 @@ int main(void)
 
     logging.update();
 
-    HAL_Delay(100);
+    data.time_ms = HAL_GetTick();
+
+    // HAL_Delay(100);
 
     if (HAL_GetTick() - lastPrint >= 500)
     {
@@ -284,6 +286,11 @@ int main(void)
             // }
 
             break;
+
+          case 'l':
+            logging.enableWriting = true;
+            break;
+            
           case 'h':
             usbTxBufferLen = snprintf((char*)usbTxBuffer, USB_BUF_LEN, "Commands:\r\n d - dump flash\r\n e - erase flash\r\n h - help\r\n");
             cdcSendMessage(usbTxBuffer, usbTxBufferLen);
@@ -459,7 +466,7 @@ static void MX_SPI1_Init(void)
   hspi1.Init.CLKPolarity = SPI_POLARITY_LOW;
   hspi1.Init.CLKPhase = SPI_PHASE_1EDGE;
   hspi1.Init.NSS = SPI_NSS_SOFT;
-  hspi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_16;
+  hspi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_8;
   hspi1.Init.FirstBit = SPI_FIRSTBIT_MSB;
   hspi1.Init.TIMode = SPI_TIMODE_DISABLE;
   hspi1.Init.CRCCalculation = SPI_CRCCALCULATION_DISABLE;

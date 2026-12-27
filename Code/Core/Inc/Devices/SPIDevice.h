@@ -135,7 +135,7 @@ protected:
 	 *       before calling. It should typically be used by higher-level device
 	 *       functions to configure registers or send commands.
 	 */
-	HAL_StatusTypeDef writeSPIRaw(uint8_t *data, uint8_t len);
+	HAL_StatusTypeDef writeSPIRaw(uint8_t *data, uint16_t len);
 
 	/**
 	 * @brief Write a byte to a SPI device.

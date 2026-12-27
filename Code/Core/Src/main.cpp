@@ -22,12 +22,20 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 
+#include <stdio.h>
+#include <stdint.h>
+#include <inttypes.h>
 #include <ctype.h>
+
 #include "tusb.h"
 #include "dfuBootloader.h"
 #include "usbHelper.h"
 
 #include "DataContainer.h"
+
+#include "Subsystems/Navigation.h"
+
+#include "utils.h"
 
 /* USER CODE END Includes */
 
@@ -59,16 +67,34 @@ TIM_HandleTypeDef htim3;
 TIM_HandleTypeDef htim12;
 
 UART_HandleTypeDef huart4;
+DMA_HandleTypeDef hdma_uart4_rx;
 
 PCD_HandleTypeDef hpcd_USB_OTG_FS;
 
 /* USER CODE BEGIN PV */
+
+#define USB_BUF_LEN CFG_TUD_CDC_TX_BUFSIZE
+
+char usbTxBuffer[USB_BUF_LEN];
+char usbRxBuffer[USB_BUF_LEN];
+
+uint16_t usbTxBufferLen;
+uint16_t usbRxBufferLen;
+
+#define GPS_BUFFER_SIZE 512
+
+uint8_t gpsRxBuffer[GPS_BUFFER_SIZE];
+
+DataContainer data;
+
+Navigation nav(&data, &hspi1, &huart4, gpsRxBuffer);
 
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 extern "C" void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
+static void MX_DMA_Init(void);
 static void MX_ADC1_Init(void);
 static void MX_I2C3_Init(void);
 static void MX_SPI1_Init(void);
@@ -93,7 +119,6 @@ static void MX_USB_OTG_FS_PCD_Init(void);
   */
 int main(void)
 {
-
   /* USER CODE BEGIN 1 */
 
   dfuCheckAndJumpBootloader();
@@ -118,6 +143,7 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_DMA_Init();
   MX_ADC1_Init();
   MX_I2C3_Init();
   MX_SPI1_Init();
@@ -129,13 +155,50 @@ int main(void)
   MX_USB_OTG_FS_PCD_Init();
   /* USER CODE BEGIN 2 */
 
-  tud_init(BOARD_TUD_RHPORT);
+  HAL_UART_Receive_DMA(&huart4, gpsRxBuffer, GPS_BUFFER_SIZE);
 
-  uint32_t currentTick;
-  uint32_t lastSendTick = 0;
-  const uint32_t sendIntervalMs = 5000;
+  tud_init(BOARD_TUD_RHPORT);
+  DWT_Init();
+
+  // Give TinyUSB time to enumerate before blocking sensor initialization.
+  uint32_t usbStartupStart = HAL_GetTick();
+  while (HAL_GetTick() - usbStartupStart < 500U)
+  {
+    tud_task();
+  }
+
+  char welcomeMessage[] = "Welcome to the Pioneer Rocketry Flight Computer!\r\n";
+  cdcSendMessage(welcomeMessage, sizeof(welcomeMessage) - 1U);
+
+  int navigationInitStatus = nav.init();
+  if (navigationInitStatus < 0)
+  {
+    const char* failedDevice = navigationInitStatus == -1 ? "IMU" :
+                               navigationInitStatus == -2 ? "barometer" :
+                                                            "GPS";
+    usbTxBufferLen = snprintf((char*)usbTxBuffer, USB_BUF_LEN,
+                              "Navigation initialization failed: %s\r\n",
+                              failedDevice);
+    uint32_t lastErrorPrint = 0U;
+    while (1)
+    {
+      tud_task();
+      uint32_t errorNow = HAL_GetTick();
+      if (errorNow - lastErrorPrint >= 1000U)
+      {
+        lastErrorPrint = errorNow;
+        cdcSendMessage(usbTxBuffer, usbTxBufferLen);
+      }
+    }
+  }
+
+  char initializationCompleteMessage[] = "Initialization Complete\r\n";
+  cdcSendMessage(initializationCompleteMessage,
+                 sizeof(initializationCompleteMessage) - 1U);
 
   /* USER CODE END 2 */
+
+  uint32_t lastPrint = HAL_GetTick();
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
@@ -144,18 +207,28 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-
     tud_task();
 
-    currentTick = HAL_GetTick(); // Get the current system tick (ms)
+	  nav.update();
 
-    // Check if it's time to send data
-    if (currentTick - lastSendTick >= sendIntervalMs)
+    if (HAL_GetTick() - lastPrint >= 500)
     {
-      lastSendTick = currentTick;
-
-      int len = snprintf(usb_tx_buffer, MAX_TICK_MSG_LEN, "Tick: %lu ms\r\n", currentTick);
-      cdcSendMessage(usb_tx_buffer, len);
+      lastPrint = HAL_GetTick();
+      usbTxBufferLen = snprintf((char*)usbTxBuffer, USB_BUF_LEN,
+        "\r\n=== Time : %lu ms ===\r\n"
+        "IMU: Acc Low G (%.2f, %.2f, %.2f) m/s² | Acc High G (%.2f, %.2f, %.2f) m/s² | Gyro (%.2f, %.2f, %.2f) dps\r\n"
+        "Baro: Temp %.2f °C | Pressure %.2f hPA | Altitude %.2f m\r\n"
+        "GPS: Lat %.6f | Lon %.6f | Alt %.2f m | Fix %d | Sats %d | UTC %s\r\n"
+        "Quat: W %.4f | X %.4f | Y %.4f | Z %.4f | Norm %.4f\r\n",
+        HAL_GetTick(),
+        data.LSM6DSV320LowGAccelX_mps2, data.LSM6DSV320LowGAccelY_mps2, data.LSM6DSV320LowGAccelZ_mps2,
+        data.LSM6DSV320HighGAccelX_mps2, data.LSM6DSV320HighGAccelY_mps2, data.LSM6DSV320HighGAccelZ_mps2,
+        data.LSM6DSV320GyroX_dps, data.LSM6DSV320GyroY_dps, data.LSM6DSV320GyroZ_dps,
+        data.MS560702BA03Temperature_C, data.MS560702BA03Pressure_hPA, data.MS560702BA03Altitude_m,
+        data.GPSLatitude, data.GPSLongitude, data.GPSAltitude_m, data.GPSFix, data.GPSNumSatellites, data.GPSUTCTime,
+        data.quaternionW, data.quaternionX, data.quaternionY, data.quaternionZ, data.quaternionNorm
+      );
+      cdcSendMessage(usbTxBuffer, usbTxBufferLen);
     }
   }
   /* USER CODE END 3 */
@@ -315,7 +388,7 @@ static void MX_SPI1_Init(void)
   hspi1.Init.CLKPolarity = SPI_POLARITY_LOW;
   hspi1.Init.CLKPhase = SPI_PHASE_1EDGE;
   hspi1.Init.NSS = SPI_NSS_SOFT;
-  hspi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_2;
+  hspi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_16;
   hspi1.Init.FirstBit = SPI_FIRSTBIT_MSB;
   hspi1.Init.TIMode = SPI_TIMODE_DISABLE;
   hspi1.Init.CRCCalculation = SPI_CRCCALCULATION_DISABLE;
@@ -559,7 +632,7 @@ static void MX_UART4_Init(void)
 
   /* USER CODE END UART4_Init 1 */
   huart4.Instance = UART4;
-  huart4.Init.BaudRate = 115200;
+  huart4.Init.BaudRate = 9600;
   huart4.Init.WordLength = UART_WORDLENGTH_8B;
   huart4.Init.StopBits = UART_STOPBITS_1;
   huart4.Init.Parity = UART_PARITY_NONE;
@@ -608,6 +681,22 @@ static void MX_USB_OTG_FS_PCD_Init(void)
   /* USER CODE BEGIN USB_OTG_FS_Init 2 */
 
   /* USER CODE END USB_OTG_FS_Init 2 */
+
+}
+
+/**
+  * Enable DMA controller clock
+  */
+static void MX_DMA_Init(void)
+{
+
+  /* DMA controller clock enable */
+  __HAL_RCC_DMA1_CLK_ENABLE();
+
+  /* DMA interrupt init */
+  /* DMA1_Stream2_IRQn interrupt configuration */
+  HAL_NVIC_SetPriority(DMA1_Stream2_IRQn, 0, 0);
+  HAL_NVIC_EnableIRQ(DMA1_Stream2_IRQn);
 
 }
 
@@ -687,7 +776,7 @@ static void MX_GPIO_Init(void)
 
 void tud_dfu_runtime_reboot_to_dfu_cb(void)
 {
-  const char* reboot_msg = "Rebooting into DFU mode...\r\n";
+  char reboot_msg[] = "Rebooting into DFU mode...\r\n";
   cdcSendMessage(reboot_msg, strlen(reboot_msg));
 
   // Ensure message is sent
@@ -724,6 +813,10 @@ void tud_dfu_manifest_cb(uint8_t alt)
   NVIC_SystemReset();
 }
 
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+  
+}
 
 /* USER CODE END 4 */
 

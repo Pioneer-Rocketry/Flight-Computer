@@ -1,14 +1,19 @@
 name: Build and navigation SITL
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "Code/**"
-      - ".github/workflows/build.yml"
-  pull_request:
-    branches: [main]
-  workflow_dispatch:
+    push:
+        branches: [main]
+        paths:
+            - "Code/**"
+            - ".github/workflows/build.yml"
+        paths-ignore::
+            - "**.md"
+            - "PCB/**"
+            - "Datasheets/**"
+        branches: [ main ]
+    pull_request:
+        branches: [ main ]
+    workflow_dispatch:
 
 jobs:
   firmware:

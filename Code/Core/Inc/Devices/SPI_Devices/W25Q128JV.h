@@ -54,6 +54,8 @@ public:
 
 	int deviceInit();
 	int updateDevice();
+	int init() override;
+	int update() override;
 
 private:
 

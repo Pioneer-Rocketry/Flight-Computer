@@ -32,3 +32,13 @@ int W25Q128JV::updateDevice()
 
 	return 0;
 }
+
+int W25Q128JV::init()
+{
+	return deviceInit();
+}
+
+int W25Q128JV::update()
+{
+	return updateDevice();
+}
